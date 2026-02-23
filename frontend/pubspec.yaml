@@ -1,0 +1,39 @@
+name: gemini_nexus
+description: VS Code for Students powered by Gemini
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # Code Editor - Using code_text_field instead of re_editor for better compatibility
+  code_text_field: ^1.1.0
+  flutter_highlight: ^0.7.0
+  highlight: ^0.7.0
+  
+  # PDF Viewer
+  syncfusion_flutter_pdfviewer: ^24.2.9
+  
+  # HTTP
+  http: ^1.2.0
+  
+  # File Picker
+  file_picker: ^6.1.1
+  
+  # Markdown
+  flutter_markdown: ^0.6.18
+  
+  # State Management
+  provider: ^6.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,21 @@
+# Gemini Nexus Backend - Python 3.13 Compatible
+
+# Web Framework
+fastapi==0.115.0
+uvicorn[standard]==0.32.1
+
+# Gemini SDK
+google-genai==1.0.0
+
+# Configuration
+python-dotenv==1.0.1
+
+# Pydantic (Python 3.13 compatible)
+pydantic>=2.10.0
+pydantic-core>=2.27.0
+
+# File handling
+python-multipart==0.0.12
+
+# PDF Processing
+PyMuPDF>=1.24.0

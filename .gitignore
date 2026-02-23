@@ -1,0 +1,52 @@
+# ========================
+# Backend - Python
+# ========================
+backend/.env
+backend/.venv/
+backend/__pycache__/
+backend/*.pyc
+backend/*.pyo
+*.pyc
+*.pyo
+__pycache__/
+*.egg-info/
+.eggs/
+dist/
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# ========================
+# Frontend - Flutter
+# ========================
+frontend/.dart_tool/
+frontend/build/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/.packages
+frontend/.pub-cache/
+frontend/.pub/
+frontend/build/
+
+# IntelliJ / Android Studio
+frontend/.idea/
+*.iml
+*.ipr
+*.iws
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# ========================
+# Secrets / Credentials
+# ========================
+.env
+*.env
+*.pem
+*.key
+secrets.*
