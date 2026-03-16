@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:code_text_field/code_text_field.dart';
-import 'package:flutter_highlight/themes/monokai-sublime.dart';
+import 'package:flutter_highlight/themes/vs2015.dart';
 import 'package:highlight/languages/python.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../screens/workspace_screen.dart';
 
 class CodeEditorPane extends StatefulWidget {
-  const CodeEditorPane({Key? key}) : super(key: key);
-
+  const CodeEditorPane({super.key});
   @override
   State<CodeEditorPane> createState() => _CodeEditorPaneState();
 }
@@ -16,203 +16,311 @@ class _CodeEditorPaneState extends State<CodeEditorPane> {
   late CodeController _controller;
   bool _isRunning = false;
 
+  static const _initialCode =
+      '# Gemini Nexus – Engineer Mode\n'
+      '# Select any line → click Analyze Selection to get AI insights\n\n'
+      'def binary_search(arr: list, target: int) -> int:\n'
+      '    """Return the index of target in sorted arr, or -1."""\n'
+      '    low, high = 0, len(arr) - 1\n\n'
+      '    while low <= high:\n'
+      '        mid = (low + high) // 2\n'
+      '        if arr[mid] == target:\n'
+      '            return mid\n'
+      '        elif arr[mid] < target:\n'
+      '            low = mid + 1\n'
+      '        else:\n'
+      '            high = mid - 1\n\n'
+      '    return -1\n\n\n'
+      'nums = [1, 3, 5, 7, 11, 13, 17, 19, 23]\n'
+      'result = binary_search(nums, 13)\n'
+      'print(f"Found at index: {result}")  # Expected: 5\n';
+
   @override
   void initState() {
     super.initState();
-    _controller = CodeController(
-      text: '# Write your Python code here\nprint("Hello from Gemini Nexus!")\n',
-      language: python,
-    );
-    // Auto-track selection changes
-    _controller.addListener(_onSelectionChanged);
+    _controller = CodeController(text: _initialCode, language: python);
+    _controller.addListener(_onChanged);
   }
 
-  void _onSelectionChanged() {
-    final selection = _controller.selection;
-    if (selection.isCollapsed) return;
-    final selectedText = selection.textInside(_controller.text).trim();
-    if (selectedText.isEmpty) return;
-    final textBefore = _controller.text.substring(0, selection.start);
-    final lineNumber = '\n'.allMatches(textBefore).length + 1;
-    final state = Provider.of<WorkspaceState>(context, listen: false);
-    state.updateSelection(selectedText, lineNumber);
+  void _onChanged() {
+    final sel = _controller.selection;
+    if (!sel.isCollapsed) {
+      final text     = _controller.text;
+      final selected = sel.textInside(text).trim();
+      if (selected.isNotEmpty) {
+        final before     = text.substring(0, sel.start);
+        final lineNumber = '\n'.allMatches(before).length + 1;
+        Provider.of<WorkspaceState>(context, listen: false)
+            .updateSelection(selected, lineNumber);
+      }
+    }
+    Provider.of<WorkspaceState>(context, listen: false)
+        .updateCode(_controller.text);
   }
 
   Future<void> _analyzeSelection() async {
     final state = Provider.of<WorkspaceState>(context, listen: false);
-    final selection = _controller.selection;
-    String codeToAnalyze = '';
-    int lineNum = 0;
+    final sel   = _controller.selection;
+    String code = '';
+    int line    = 0;
 
-    // Try to get selected text first
-    if (!selection.isCollapsed) {
-      codeToAnalyze = selection.textInside(_controller.text).trim();
-      final textBefore = _controller.text.substring(0, selection.start);
-      lineNum = '\n'.allMatches(textBefore).length + 1;
+    if (!sel.isCollapsed) {
+      code = sel.textInside(_controller.text).trim();
+      final before = _controller.text.substring(0, sel.start);
+      line = '\n'.allMatches(before).length + 1;
     } else {
-      // Fallback: use the line where cursor is
-      final text = _controller.text;
-      final cursor = selection.baseOffset.clamp(0, text.length);
-      final lines = text.split('\n');
-      int charCount = 0;
+      // fall back to current line
+      final text   = _controller.text;
+      final cursor = sel.baseOffset.clamp(0, text.length);
+      final lines  = text.split('\n');
+      int chars    = 0;
       for (int i = 0; i < lines.length; i++) {
-        charCount += lines[i].length + 1;
-        if (charCount > cursor) {
-          codeToAnalyze = lines[i].trim();
-          lineNum = i + 1;
-          break;
-        }
+        chars += lines[i].length + 1;
+        if (chars > cursor) { code = lines[i].trim(); line = i + 1; break; }
       }
     }
 
-    if (codeToAnalyze.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('⚠️ Select some code first, then click Analyze'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+    if (code.isEmpty) {
+      _snack('Select some code first, then click Analyze', color: NxColors.amber);
       return;
     }
 
-    // Update selection in state and trigger analysis in AI sidebar
-    state.updateSelection(codeToAnalyze, lineNum);
+    state.updateSelection(code, line);
     state.triggerAnalysis();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('🔍 Analyzing line $lineNum...'),
-        backgroundColor: Colors.purple,
-        duration: Duration(seconds: 1),
-      ),
-    );
+    _snack('Analyzing line $line…', color: NxColors.teal);
   }
 
   Future<void> _runCode() async {
+    if (_isRunning) return;
     setState(() => _isRunning = true);
     final state = Provider.of<WorkspaceState>(context, listen: false);
-    state.setTerminalOutput('🔄 Executing code...\n');
+    state.setTerminalOutput('Running...\n');
 
     try {
       final result = await state.apiService.executeCode(_controller.text);
       if (result['success'] == true) {
-        state.setTerminalOutput('✅ Execution successful!\n\n${result['output']}');
+        final out = result['output']?.toString() ?? '';
+        state.setTerminalOutput(out.isEmpty ? '(no output)' : out);
       } else {
-        state.setTerminalOutput('❌ Execution failed!\n\n${result['error'] ?? 'Unknown error'}');
+        state.setTerminalOutput('ERROR\n\n${result['error'] ?? 'Unknown error'}');
       }
     } catch (e) {
-      state.setTerminalOutput('❌ Error: $e');
+      state.setTerminalOutput('ERROR: $e');
+    } finally {
+      if (mounted) setState(() => _isRunning = false);
     }
+  }
 
-    setState(() => _isRunning = false);
+  void _snack(String msg, {Color color = Colors.white}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg, style: GoogleFonts.inter(fontSize: 13)),
+      backgroundColor: NxColors.bg2,
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.all(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(color: color.withValues(alpha: 0.4)),
+      ),
+      duration: const Duration(seconds: 2),
+    ));
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onSelectionChanged);
+    _controller.removeListener(_onChanged);
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _buildToolbar(),
+        const Divider(height: 1, thickness: 0.5, color: NxColors.border),
+        Expanded(child: _buildEditor()),
+        _buildStatusStrip(),
+      ],
+    );
+  }
+
+  Widget _buildToolbar() {
+    return Consumer<WorkspaceState>(
+      builder: (ctx, state, _) => Container(
+        height: 40,
+        color: NxColors.bg1,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            // Tab label
+            _TabLabel(icon: Icons.code_rounded, label: 'main.py'),
+            const Spacer(),
+
+            // Analyze btn
+            _ToolbarBtn(
+              icon: state.isAnalyzing ? null : Icons.auto_awesome_rounded,
+              label: state.isAnalyzing ? 'Analyzing…' : 'Analyze',
+              loading: state.isAnalyzing,
+              color: NxColors.violet,
+              onTap: state.isAnalyzing ? null : _analyzeSelection,
+            ),
+            const SizedBox(width: 6),
+
+            // Run btn
+            _ToolbarBtn(
+              icon: _isRunning ? null : Icons.play_arrow_rounded,
+              label: _isRunning ? 'Running…' : 'Run',
+              loading: _isRunning,
+              color: NxColors.green,
+              onTap: _isRunning ? null : _runCode,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEditor() {
     return Container(
-      color: Color(0xFF1E1E1E),
-      child: Column(
+      color: const Color(0xFF0D1117),
+      child: SingleChildScrollView(
+        child: CodeTheme(
+          data: CodeThemeData(styles: {
+            ...vs2015Theme,
+            'root': const TextStyle(
+              backgroundColor: Color(0xFF0D1117),
+              color: Color(0xFFE6EDF3),
+            ),
+          }),
+          child: CodeField(
+            controller: _controller,
+            textStyle: GoogleFonts.jetBrainsMono(
+              fontSize: 13.5,
+              height: 1.6,
+              color: const Color(0xFFE6EDF3),
+            ),
+            lineNumberStyle: LineNumberStyle(
+              width: 48,
+              margin: 8,
+              textStyle: GoogleFonts.jetBrainsMono(
+                fontSize: 12,
+                color: NxColors.textHint,
+              ),
+              background: const Color(0xFF0D1117),
+            ),
+            background: const Color(0xFF0D1117),
+            minLines: 30,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusStrip() {
+    return Consumer<WorkspaceState>(
+      builder: (ctx, state, _) => Container(
+        height: 24,
+        color: NxColors.bg1,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            if (state.selectedCode.isNotEmpty) ...[
+              Icon(Icons.check_circle_outline, size: 11, color: NxColors.teal.withValues(alpha: 0.8)),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Ln ${state.selectedLine} selected: "${state.selectedCode.length > 60 ? '${state.selectedCode.substring(0, 60)}…' : state.selectedCode}"',
+                  style: GoogleFonts.inter(fontSize: 11, color: NxColors.teal.withValues(alpha: 0.8)),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ] else ...[
+              Icon(Icons.info_outline, size: 11, color: NxColors.textHint),
+              const SizedBox(width: 5),
+              Text(
+                'Select code or place cursor on a line, then click Analyze',
+                style: GoogleFonts.inter(fontSize: 11, color: NxColors.textHint),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Small reusable widgets ────────────────────────────────────────────────────
+
+class _TabLabel extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _TabLabel({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: NxColors.teal, width: 1.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Toolbar
-          Container(
-            padding: EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Color(0xFF2D2D2D),
-              border: Border(bottom: BorderSide(color: Colors.grey[800]!)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.code, color: Colors.blueAccent, size: 20),
-                SizedBox(width: 8),
-                Text('Code Editor',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                Spacer(),
-                Consumer<WorkspaceState>(
-                  builder: (context, state, _) => ElevatedButton.icon(
-                    onPressed: state.isAnalyzing ? null : _analyzeSelection,
-                    icon: state.isAnalyzing
-                        ? SizedBox(
-                            width: 14, height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : Icon(Icons.auto_awesome, size: 16, color: Colors.white),
-                    label: Text(
-                      state.isAnalyzing ? 'Analyzing...' : 'Analyze Selection',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.deepPurple,
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                  ),
-                ),
-                SizedBox(width: 8),
-                ElevatedButton.icon(
-                  onPressed: _isRunning ? null : _runCode,
-                  icon: _isRunning
-                      ? SizedBox(width: 14, height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : Icon(Icons.play_arrow, size: 18),
-                  label: Text(_isRunning ? 'Running...' : 'Run Code'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green[700],
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Code Field
-          Expanded(
-            child: SingleChildScrollView(
-              child: CodeTheme(
-                data: CodeThemeData(styles: monokaiSublimeTheme),
-                child: CodeField(
-                  controller: _controller,
-                  textStyle: TextStyle(fontFamily: 'monospace', fontSize: 14, height: 1.5),
-                  onChanged: (value) {
-                    Provider.of<WorkspaceState>(context, listen: false).updateCode(value);
-                  },
-                ),
-              ),
-            ),
-          ),
-
-          // Status bar
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            color: Colors.black26,
-            child: Consumer<WorkspaceState>(
-              builder: (context, state, _) => Row(
-                children: [
-                  Icon(Icons.lightbulb_outline, size: 12, color: Colors.amber),
-                  SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      state.selectedCode.isNotEmpty
-                          ? '✅ Line ${state.selectedLine}: "${state.selectedCode.length > 50 ? state.selectedCode.substring(0, 50) + "..." : state.selectedCode}" — Click Analyze'
-                          : 'Select code or place cursor on a line, then click "Analyze Selection"',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: state.selectedCode.isNotEmpty ? Colors.greenAccent : Colors.grey[400],
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          Icon(icon, size: 13, color: NxColors.textMuted),
+          const SizedBox(width: 5),
+          Text(label, style: GoogleFonts.inter(fontSize: 12, color: NxColors.textPrimary)),
         ],
+      ),
+    );
+  }
+}
+
+class _ToolbarBtn extends StatelessWidget {
+  final IconData? icon;
+  final String label;
+  final bool loading;
+  final Color color;
+  final VoidCallback? onTap;
+  const _ToolbarBtn({
+    this.icon,
+    required this.label,
+    required this.loading,
+    required this.color,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(5),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: onTap != null ? color.withValues(alpha: 0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: color.withValues(alpha: onTap != null ? 0.3 : 0.1), width: 0.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading)
+              SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.5, color: color))
+            else
+              Icon(icon, size: 13, color: onTap != null ? color : NxColors.textHint),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: onTap != null ? color : NxColors.textHint,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

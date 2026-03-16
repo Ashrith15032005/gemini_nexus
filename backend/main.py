@@ -62,6 +62,10 @@ class ConceptRequest(BaseModel):
     concept: str
     page_number: int
 
+class FixErrorRequest(BaseModel):
+    code: str
+    error_message: str
+
 # ================== ROOT ==================
 
 @app.get("/")
@@ -223,6 +227,52 @@ async def execute_code_internal(code: str):
 @app.post("/execute-code")
 async def execute_code(request: CodeExecutionRequest):
     return await execute_code_internal(request.code)
+
+# ================== FIX ERROR ==================
+
+@app.post("/fix-error")
+async def fix_error(request: FixErrorRequest):
+    """Use Gemini to suggest a fix for a code error"""
+    try:
+        from google.genai import types
+
+        system_instruction = """
+        You are a Python debugging expert. Analyze the code and error message,
+        then provide the corrected code. Return ONLY the fixed code without
+        any explanation or markdown formatting.
+        """
+
+        prompt = f"""
+        Code with error:
+        ```python
+        {request.code}
+        ```
+
+        Error message:
+        {request.error_message}
+
+        Provide the fixed code.
+        """
+
+        response = await gemini_service.client.aio.models.generate_content(
+            model=config.FAST_MODEL,
+            contents=[prompt],
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.2
+            )
+        )
+
+        # Clean markdown formatting from response
+        import re
+        fix = response.text.strip()
+        fix = re.sub(r'^```python\n?', '', fix)
+        fix = re.sub(r'\n?```$', '', fix)
+
+        return {"fix": fix}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 # ================== MULTIMODAL ==================
 

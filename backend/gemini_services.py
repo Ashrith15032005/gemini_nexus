@@ -381,65 +381,6 @@ class GeminiService:
                 "output": "",
                 "error": str(e)
             }
-            
-            # Extract execution result from all possible locations
-            output_text = ""
-            error_text = None
-            
-            if hasattr(response, 'candidates') and response.candidates:
-                for part in response.candidates[0].content.parts:
-                    # Check for executable code
-                    if hasattr(part, 'executable_code'):
-                        continue
-                    
-                    # Check for execution result
-                    elif hasattr(part, 'code_execution_result'):
-                        result = part.code_execution_result
-                        if hasattr(result, 'output') and result.output:
-                            output_text = result.output
-                        # Check if execution was successful
-                        if hasattr(result, 'outcome'):
-                            outcome_val = str(result.outcome)
-                            if 'OUTCOME_OK' not in outcome_val and outcome_val != '1':
-                                error_text = result.output if hasattr(result, 'output') else "Execution failed"
-                    
-                    # Check for text response
-                    elif hasattr(part, 'text') and part.text:
-                        # Sometimes Gemini includes output in text
-                        text = part.text.strip()
-                        if text and not text.startswith('```'):
-                            output_text = output_text + "\n" + text if output_text else text
-            
-            # Clean up output
-            output_text = output_text.strip()
-            
-            # If we have output, it's a success
-            if output_text and not error_text:
-                return {
-                    "success": True,
-                    "output": output_text,
-                    "error": None
-                }
-            elif error_text:
-                return {
-                    "success": False,
-                    "output": "",
-                    "error": error_text
-                }
-            else:
-                # No output but no error - code ran successfully with no output
-                return {
-                    "success": True,
-                    "output": "(Code executed successfully with no output)",
-                    "error": None
-                }
-        
-        except Exception as e:
-            return {
-                "success": False,
-                "output": "",
-                "error": f"Execution failed: {str(e)}"
-            }
     
     async def explain_with_code(self, concept: str, page_number: int) -> Dict[str, str]:
         """Student Mode: Explain concept with working code example
